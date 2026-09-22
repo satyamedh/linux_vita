@@ -47,7 +47,7 @@ static void vita_syscon_buttons_poll(struct input_dev *input)
 		return;
 
 	buttons = (data[4] | (data[5] << 8) | (data[6] << 16) |
-		  (data[6] << 24)) ^ 0x4037fcf9;
+		  (data[6] << 24)) ^ 0x4037ffff;
 
 	input_report_abs(input, ABS_X, data[8]);
 	input_report_abs(input, ABS_Y, data[9]);
@@ -71,6 +71,18 @@ static void vita_syscon_buttons_poll(struct input_dev *input)
 	input_report_key(input, KEY_POWER, buttons & CTRL_POWER);
 
 	input_sync(input);
+}
+
+static int vita_syscon_buttons_open(struct input_dev *input)
+{
+	struct vita_syscon_buttons *pad = input_get_drvdata(input);
+
+	if (pad && pad->syscon && pad->syscon->short_command_write) {
+		u8 analog_data = (pad->syscon->baryon_version < 0x90202) ? 1 : 3;
+		pad->syscon->short_command_write(pad->syscon, 0x180, analog_data, 2);
+	}
+
+	return 0;
 }
 
 static int vita_syscon_buttons_probe(struct platform_device *pdev)
@@ -100,6 +112,7 @@ static int vita_syscon_buttons_probe(struct platform_device *pdev)
 	idev->phys = "vita_syscon_buttons";
 	idev->dev.parent = pad->dev;
 	idev->id.bustype = BUS_SPI;
+	idev->open = vita_syscon_buttons_open;
 
 	input_set_abs_params(idev, ABS_X, 0, 255, 0, 0);
 	input_set_abs_params(idev, ABS_Y, 0, 255, 0, 0);
@@ -121,6 +134,11 @@ static int vita_syscon_buttons_probe(struct platform_device *pdev)
 	input_set_capability(idev, EV_KEY, KEY_VOLUMEUP);
 	input_set_capability(idev, EV_KEY, KEY_VOLUMEDOWN);
 	input_set_capability(idev, EV_KEY, KEY_POWER);
+
+	if (syscon->short_command_write) {
+		u8 analog_data = (syscon->baryon_version < 0x90202) ? 1 : 3;
+		syscon->short_command_write(syscon, 0x180, analog_data, 2);
+	}
 
 	err = input_setup_polling(idev, vita_syscon_buttons_poll);
 	if (err) {
