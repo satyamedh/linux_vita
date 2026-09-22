@@ -11,6 +11,9 @@
 #include "vita.dtsi"
 
 / {
+	model = "Sony PlayStation Vita 2000 (LCD)";
+	compatible = "sony,vita2000", "vita,vita";
+
 	chosen {
 		bootargs = "earlyprintk keep_bootcon console=tty0";
 
@@ -24,4 +27,28 @@
 			status = "okay";
 		};
 	};
+};
+
+&i2c0 {
+	status = "okay";
+};
+
+&i2c1 {
+	status = "okay";
+};
+
+&sdif0 {
+	status = "okay";
+};
+
+&sdif1 {
+	status = "okay";
+};
+
+&sdif2 {
+	status = "okay";
+};
+
+&sdif3 {
+	status = "okay";
 };
