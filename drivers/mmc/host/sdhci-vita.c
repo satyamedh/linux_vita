@@ -30,9 +30,10 @@
  */
 static struct sdhci_host *vita_sdif_hosts[4];
 
-/* Exported to vita-syscon for WiFi power sequencing */
+/* Exported to vita-syscon for WiFi power sequencing and safe reboot */
 void sdhci_vita_reinit_host(int bus_index);
 void sdhci_vita_trigger_rescan(int bus_index);
+void sdhci_vita_quiesce_all(void);
 
 #define PERVASIVE_GATE_BASE	0xE3102000
 #define PERVASIVE_RESET_BASE	0xE3101000
@@ -87,6 +88,27 @@ static void sdhci_vita_pervasive_init(struct device *dev, u32 bus_index)
 	val = readl(gate_reg);
 	val |= 1;
 	writel(val, gate_reg);	/* enable clock */
+
+	/*
+	 * Set pervasive I/O pad voltage in 0xE3100124:
+	 *   bit N = 1 -> SDIF N uses 1.8V
+	 *   bit N = 0 -> SDIF N uses 3.3V
+	 * Bus 0 (eMMC) and Bus 2 (WLAN) use 1.8V.
+	 * Bus 1 (Game card / SD2Vita) and Bus 3 (microSD / 3G) use 3.3V.
+	 */
+	{
+		void __iomem *misc_base = ioremap(PERVASIVE_MISC_BASE, 0x400);
+		if (misc_base) {
+			val = readl(misc_base + 0x124);
+			if (bus_index == 0 || bus_index == 2)
+				val |= BIT(bus_index);
+			else
+				val &= ~BIT(bus_index);
+			writel(val, misc_base + 0x124);
+			mb();
+			iounmap(misc_base);
+		}
+	}
 }
 
 /**
@@ -211,12 +233,12 @@ void sdhci_vita_reinit_host(int bus_index)
 	misc_base = ioremap(PERVASIVE_MISC_BASE, 0x400);
 	if (misc_base) {
 		val = readl(misc_base + 0x124);
-		if (bus_index == 2) {
-			/* Set bit 2 = 1 for 1.8V */
-			val |= BIT(2);
-			writel(val, misc_base + 0x124);
-			mb();
-		}
+		if (bus_index == 0 || bus_index == 2)
+			val |= BIT(bus_index);
+		else
+			val &= ~BIT(bus_index);
+		writel(val, misc_base + 0x124);
+		mb();
 		iounmap(misc_base);
 	}
 
@@ -375,6 +397,31 @@ void sdhci_vita_trigger_rescan(int bus_index)
 	mmc_detect_change(host->mmc, msecs_to_jiffies(200));
 }
 EXPORT_SYMBOL_GPL(sdhci_vita_trigger_rescan);
+
+/**
+ * sdhci_vita_quiesce_all - gracefully quiesce all SDIF hosts before reboot or poweroff
+ *
+ * Disables interrupts, clears pending status, and disables card clocks for all
+ * registered SDIF controllers so connected cards (eMMC, SD2Vita, WLAN) are not
+ * subjected to sudden power cuts or bus transitions mid-transaction.
+ */
+void sdhci_vita_quiesce_all(void)
+{
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		struct sdhci_host *host = vita_sdif_hosts[i];
+
+		if (!host || !host->ioaddr)
+			continue;
+
+		sdhci_writel(host, 0, SDHCI_INT_ENABLE);
+		sdhci_writel(host, 0, SDHCI_SIGNAL_ENABLE);
+		sdhci_writel(host, 0xFFFFFFFF, SDHCI_INT_STATUS);
+		sdhci_writew(host, 0, SDHCI_CLOCK_CONTROL);
+	}
+}
+EXPORT_SYMBOL_GPL(sdhci_vita_quiesce_all);
 
 static unsigned int sdhci_vita_get_max_clock(struct sdhci_host *host)
 {
@@ -570,6 +617,14 @@ static void sdhci_vita_remove(struct platform_device *pdev)
 	}
 }
 
+static void sdhci_vita_shutdown(struct platform_device *pdev)
+{
+	struct sdhci_host *host = platform_get_drvdata(pdev);
+
+	if (host)
+		sdhci_suspend_host(host);
+}
+
 static const struct of_device_id sdhci_vita_of_match[] = {
 	{ .compatible = "vita,sdhci" },
 	{}
@@ -584,6 +639,7 @@ static struct platform_driver sdhci_vita_driver = {
 	},
 	.probe = sdhci_vita_probe,
 	.remove_new = sdhci_vita_remove,
+	.shutdown = sdhci_vita_shutdown,
 };
 module_platform_driver(sdhci_vita_driver);
 

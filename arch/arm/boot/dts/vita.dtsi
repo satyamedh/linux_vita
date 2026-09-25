@@ -170,6 +170,8 @@
 			reg = <0xe0c00000 0x1000>;
 			vita,bus-index = <1>;
 			interrupts = <GIC_SPI 189 IRQ_TYPE_LEVEL_HIGH>;
+			broken-cd;
+			cap-sd-highspeed;
 			status = "disabled";
 		};
 

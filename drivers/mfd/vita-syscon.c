@@ -26,6 +26,12 @@ void __weak sdhci_vita_trigger_rescan(int bus_index)
 	pr_warn_once("vita-syscon: sdhci_vita_trigger_rescan not available\n");
 }
 
+/* From sdhci-vita.c - safely quiesce all SDIF controllers before reboot */
+void __weak sdhci_vita_quiesce_all(void)
+{
+	pr_warn_once("vita-syscon: sdhci_vita_quiesce_all not available\n");
+}
+
 /*
  * WiFi (SD8787 "Robin") power control via Ernie syscon commands.
  *
@@ -542,6 +548,14 @@ static int vita_syscon_reboot_notify(struct notifier_block *nb,
 		return NOTIFY_DONE;
 
 	/*
+	 * Gracefully quiesce all SDIF controllers before cutting peripheral
+	 * power. This ensures in-flight MMC commands and clocks are halted
+	 * so cards are not subjected to sudden power loss mid-transaction.
+	 */
+	sdhci_vita_quiesce_all();
+	mdelay(15);
+
+	/*
 	 * Power off peripherals so VitaOS (on reboot) or Ernie (on poweroff)
 	 * finds controllers in a clean state.  Without this, the Sony memory
 	 * card (MSIF) stays half-initialized and VitaOS can't mount it.
@@ -689,10 +703,28 @@ static int vita_syscon_probe(struct spi_device *spi)
 	}
 
 	syscon->reboot_nb.notifier_call = vita_syscon_reboot_notify;
-	syscon->reboot_nb.priority = 255;
+	syscon->reboot_nb.priority = 0;
 	ret = register_reboot_notifier(&syscon->reboot_nb);
 	if (ret)
 		dev_warn(&spi->dev, "failed to register reboot notifier: %d\n", ret);
+
+	/*
+	 * Power on Game Card slot (cmd 0x888) so SD2Vita adapters receive
+	 * 3.3V VCC. VitaOS powers this on demand; Linux powers it at boot.
+	 */
+	ret = vita_syscon_short_command_write(syscon, 0x888, 1, 2);
+	if (ret < 0)
+		dev_warn(&spi->dev, "failed to power on game card slot: %d\n", ret);
+	else
+		dev_info(&spi->dev, "Game Card slot power enabled (cmd 0x888)\n");
+
+	/*
+	 * Allow power rail and card internal microcontroller to settle,
+	 * then fully re-initialize SDIF1 host and trigger MMC card rescan.
+	 */
+	msleep(20);
+	sdhci_vita_reinit_host(1);
+	sdhci_vita_trigger_rescan(1);
 
 	return devm_mfd_add_devices(syscon->dev, PLATFORM_DEVID_NONE,
 				    vita_syscon_devs, ARRAY_SIZE(vita_syscon_devs),
