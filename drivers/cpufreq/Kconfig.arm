@@ -270,3 +270,13 @@ config ARM_PXA2xx_CPUFREQ
 	  This add the CPUFreq driver support for Intel PXA2xx SOCs.
 
 	  If in doubt, say N.
+
+config ARM_VITA_CPUFREQ
+	bool "PlayStation Vita CPUFreq support"
+	depends on ARCH_VITA || COMPILE_TEST
+	default y
+	help
+	  This adds the CPUFreq driver for the PlayStation Vita SoC.
+	  Supports dynamic frequency scaling across 111 MHz, 166 MHz,
+	  222 MHz, 333 MHz, and 444 MHz operating points via Pervasive
+	  hardware registers.

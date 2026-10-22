@@ -32,7 +32,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <0>;
 			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clock-frequency = <444000000>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -41,7 +41,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <1>;
 			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clock-frequency = <444000000>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -50,7 +50,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <2>;
 			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clock-frequency = <444000000>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -59,7 +59,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <3>;
 			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clock-frequency = <444000000>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 	};
@@ -88,7 +88,7 @@
 	cpu_clk: cpu-clock {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
-		clock-frequency = <333000000>;
+		clock-frequency = <444000000>;
 		clock-output-names = "cpu_clk";
 	};
 
@@ -96,8 +96,24 @@
 		compatible = "operating-points-v2";
 		opp-shared;
 
+		opp-111000000 {
+			opp-hz = /bits/ 64 <111000000>;
+		};
+
+		opp-166000000 {
+			opp-hz = /bits/ 64 <166000000>;
+		};
+
+		opp-222000000 {
+			opp-hz = /bits/ 64 <222000000>;
+		};
+
 		opp-333000000 {
 			opp-hz = /bits/ 64 <333000000>;
+		};
+
+		opp-444000000 {
+			opp-hz = /bits/ 64 <444000000>;
 		};
 	};
 
