@@ -39,3 +39,5 @@ subdir-y += unisoc
 subdir-y += vt8500
 subdir-y += xen
 subdir-y += xilinx
+
+dtb-$(CONFIG_ARCH_VITA) += vita1000.dtb vita2000.dtb pstv.dtb
